@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Solicitud de cita</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#f6f3ee;color:#15323a;font:17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  header{background:#0f5c63;color:#fff;padding:18px;text-align:center;font:600 19px Georgia,serif}
+  main{max-width:480px;margin:0 auto;padding:20px 16px}
+  .caja{background:#fff;border:1.5px solid #e2dcd2;border-radius:14px;padding:18px}
+  h1{font-size:21px;margin:0 0 8px} p{margin:4px 0}
+  .estado{margin-top:12px;font-weight:600}
+  button,a.b{display:block;width:100%;padding:15px;margin-top:12px;border:0;border-radius:12px;font:600 17px inherit;font-family:inherit;
+    text-align:center;text-decoration:none;background:#0f5c63;color:#fff;cursor:pointer}
+  button.no{background:#fff;color:#8a1f1f;border:1.5px solid #d9b9b9}
+  button:disabled{opacity:.5}
+  .error{color:#8a1f1f;margin-top:12px}
+</style>
+</head>
+<body>
+<header>Solicitud de cita</header>
+<main><div class="caja" id="v">Cargando…</div></main>
+<script>
+const API = "https://script.google.com/macros/s/AKfycbxbKxq2ijfMrzz5-xkDXXPGSzfb7PaefGtoDD5aSftYD8l9ZrzX9JtzOwW4Svf2OAKs/exec";
+const T = location.hash.slice(1), v = document.getElementById("v");
+const E = { noexiste: "Esta solicitud ya no existe.", ocupado: "El sistema está ocupado. Intente de nuevo.",
+  sinevento: "El evento ya no está en su calendario. Rechace la solicitud o coordine con la paciente." };
+function n(t, x, c){ const e = document.createElement(t); if(x) e.textContent = x; if(c) e.className = c; return e; }
+async function llamar(o){
+  try{ return await (await fetch(API, { method: "POST", credentials: "omit", body: JSON.stringify(o) })).json(); }
+  catch(e){ return { ok: false, error: "red" }; }
+}
+function pintar(d, error){
+  v.replaceChildren(n("h1", d.nombre), n("p", d.cuando), n("p", d.sede), n("p", d.tel), n("p", "Estado: " + d.estado, "estado"));
+  if(d.estado === "pendiente"){
+    [["Aprobar", "aprobar", ""], ["Rechazar", "rechazar", "no"]].forEach(o => {
+      const b = n("button", o[0], o[2]);
+      b.onclick = async () => {
+        v.querySelectorAll("button").forEach(x => { x.disabled = true; }); b.textContent = "Un momento…";
+        const r = await llamar({ op: "decidir", r: T, d: o[1] });
+        r.ok ? pintar(r.d) : pintar(d, E[r.error] || "No se pudo guardar. Intente de nuevo.");
+      };
+      v.append(b);
+    });
+  }else{
+    const h = new Date().getHours();
+    if(h < 8 || h >= 18) v.append(n("p", "Está fuera de horario laboral: conviene enviar el aviso más tarde."));
+    const a = n("a", "Avisar por WhatsApp", "b"); a.href = d.whatsapp; v.append(a);
+  }
+  if(error) v.append(n("p", error, "error"));
+}
+async function cargar(){
+  if(!/^[0-9a-f]{32}$/.test(T)){ v.textContent = "Abra esta página desde el enlace del correo."; return; }
+  const r = await llamar({ op: "ver", r: T });
+  if(r.ok){ pintar(r.d); return; }
+  v.textContent = E[r.error] || "No se pudo cargar la solicitud.";
+  if(r.error !== "noexiste"){ const b = n("button", "Intentar de nuevo"); b.onclick = () => { v.textContent = "Cargando…"; cargar(); }; v.append(b); }
+}
+cargar();
+</script>
+</body>
+</html>
