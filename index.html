@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Agende su cita · Dr. Peguero Sosa</title>
+<style>
+  :root{--tinta:#15323a;--suave:#5d747a;--marca:#0f5c63;--fondo:#f6f3ee;--borde:#e2dcd2}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--fondo);color:var(--tinta);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  header{background:var(--marca);color:#fff;padding:22px 20px 20px;text-align:center}
+  header h1{margin:0;font:600 21px/1.25 Georgia,serif}
+  header p{margin:6px 0 0;font-size:13.5px;opacity:.85}
+  main{max-width:480px;margin:0 auto;padding:6px 16px 32px}
+  h2{font-size:15px;margin:22px 0 10px}
+  .op{display:flex;flex-direction:column;gap:8px}
+  button{font:inherit;color:inherit;cursor:pointer;background:#fff;border:1.5px solid var(--borde);border-radius:12px;padding:12px 14px}
+  button[aria-pressed=true]{background:var(--marca);border-color:var(--marca);color:#fff}
+  .sede{text-align:left}.sede b{display:block}.sede span{font-size:13.5px;opacity:.75}
+  .dias{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
+  .dias button{flex:0 0 74px;text-align:center;padding:9px 4px;font-size:13px}
+  .dias b{display:block;font-size:20px}
+  .horas{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .horas button{padding:10px 2px;font-size:15px}
+  label{display:block;font-size:14px;margin:10px 0 4px}
+  input{width:100%;font:inherit;padding:12px;border:1.5px solid var(--borde);border-radius:12px;background:#fff}
+  .trampa{position:absolute;left:-9999px}
+  .enviar{width:100%;margin-top:18px;background:var(--marca);border-color:var(--marca);color:#fff;font-weight:600;padding:15px}
+  .enviar:disabled{opacity:.45;cursor:default}
+  .nota{font-size:13px;color:var(--suave);margin:12px 0 0}
+  .aviso{background:#fff;border:1.5px solid var(--borde);border-radius:12px;padding:14px;margin-top:16px}
+  .error{color:#8a1f1f}
+  a{color:var(--marca)}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>Dr. Eileen X. Peguero Sosa</h1>
+  <p>Obstetra-Ginecólogo · Cirugía mínimamente invasiva</p>
+</header>
+<main>
+  <div id="estado" class="aviso">Cargando horarios…</div>
+  <form id="f" hidden novalidate>
+    <h2>1. ¿Dónde desea atenderse?</h2>
+    <div class="op" id="sedes"></div>
+    <div id="p2" hidden><h2>2. Elija el día</h2><div class="dias" id="dias"></div></div>
+    <div id="p3" hidden><h2>3. Elija la hora</h2><div class="horas" id="horas"></div></div>
+    <div id="p4" hidden>
+      <h2>4. Sus datos</h2>
+      <label for="nombre">Nombre y apellido</label>
+      <input id="nombre" autocomplete="name" maxlength="80">
+      <label for="tel">WhatsApp</label>
+      <input id="tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="809 000 0000" maxlength="20">
+      <input class="trampa" id="web" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <p class="nota" id="elegido"></p>
+      <p class="error" id="error" role="alert"></p>
+      <button class="enviar" id="enviar" type="submit">Solicitar cita</button>
+      <p class="nota">Su nombre y teléfono se usan solo para gestionar esta cita. La cita queda confirmada cuando reciba respuesta por WhatsApp.</p>
+    </div>
+  </form>
+  <p class="nota">Esta página no es para urgencias. Ante sangrado abundante, dolor intenso o una urgencia en el embarazo, acuda a una emergencia.</p>
+  <p class="nota">¿No encuentra hora? <a href="https://api.whatsapp.com/send?phone=18296392288">Escriba por WhatsApp al 829-639-2288</a>.</p>
+</main>
+<script>
+const API = "https://script.google.com/macros/s/AKfycbxbKxq2ijfMrzz5-xkDXXPGSzfb7PaefGtoDD5aSftYD8l9ZrzX9JtzOwW4Svf2OAKs/exec";
+const SEDES = {
+  docamed: ["DOCAMED, Gazcue", "Calle García Godoy No. 9, Santo Domingo"],
+  hatomayor: ["Hato Mayor (SEMEHDO)", "Viernes · frente a Ecopetróleo"]
+};
+const D = ["dom","lun","mar","mié","jue","vie","sáb"];
+const M = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+const $ = id => document.getElementById(id);
+let horarios = {}, sel = {}, intento = "";
+
+const hora12 = h => { const n = +h.slice(0,2); return ((n%12)||12) + h.slice(2) + (n<12 ? " a.m." : " p.m."); };
+function boton(clase, activo, alPulsar){
+  const b = document.createElement("button");
+  b.type = "button"; b.className = clase; b.setAttribute("aria-pressed", activo); b.onclick = alPulsar;
+  return b;
+}
+function nodo(t, x){ const e = document.createElement(t); e.textContent = x; return e; }
+
+function pintar(){
+  $("sedes").replaceChildren(...Object.keys(SEDES).map(id => {
+    const b = boton("sede", sel.sede === id, () => { sel = {sede:id}; pintar(); });
+    b.append(nodo("b", SEDES[id][0]), nodo("span", SEDES[id][1]));
+    return b;
+  }));
+  const dias = sel.sede ? (horarios[sel.sede] || {}) : {};
+  $("p2").hidden = !sel.sede;
+  const fechas = Object.keys(dias).sort();
+  $("dias").replaceChildren(...(fechas.length ? fechas.map(f => {
+    const d = new Date(f + "T12:00:00Z");
+    const b = boton("", sel.fecha === f, () => { sel.fecha = f; delete sel.hora; pintar(); });
+    b.append(D[d.getUTCDay()], nodo("b", d.getUTCDate()), M[d.getUTCMonth()]);
+    return b;
+  }) : [nodo("p", "No hay horas disponibles por ahora. Escriba por WhatsApp.")]));
+  $("p3").hidden = !sel.fecha;
+  $("horas").replaceChildren(...(dias[sel.fecha] || []).map(h => {
+    const b = boton("", sel.hora === h, () => { sel.hora = h; pintar(); });
+    b.textContent = hora12(h);
+    return b;
+  }));
+  $("p4").hidden = !sel.hora;
+  if(sel.hora){
+    const d = new Date(sel.fecha + "T12:00:00Z");
+    $("elegido").textContent = "Elegido: " + D[d.getUTCDay()] + " " + d.getUTCDate() + " " + M[d.getUTCMonth()] +
+      ", " + hora12(sel.hora) + " · " + SEDES[sel.sede][0];
+  }
+}
+
+async function cargar(){
+  try{
+    const r = await (await fetch(API + "?a=horarios", {cache:"no-store", credentials:"omit"})).json();
+    if(!r.ok) throw new Error(r.error);
+    horarios = r.horarios;
+    $("estado").hidden = true; $("f").hidden = false; pintar();
+  }catch(e){
+    $("estado").textContent = "No se pudieron cargar los horarios. Intente de nuevo o escriba por WhatsApp.";
+  }
+}
+
+$("f").onsubmit = async ev => {
+  ev.preventDefault();
+  const nombre = $("nombre").value.trim(), tel = $("tel").value.replace(/\D/g, "");
+  $("error").textContent = "";
+  if(nombre.length < 5 || !/\s/.test(nombre)){ $("error").textContent = "Escriba su nombre y apellido."; return; }
+  if(tel.length < 10 || tel.length > 15){ $("error").textContent = "Escriba su número de WhatsApp completo."; return; }
+  $("enviar").disabled = true; $("enviar").textContent = "Enviando…";
+  const clave = [sel.sede, sel.fecha, sel.hora, tel].join("|");
+  if(!intento.startsWith(clave + "#")) intento = clave + "#" + Math.random().toString(36).slice(2);
+  let r;
+  try{
+    r = await (await fetch(API, {method:"POST", credentials:"omit", body: JSON.stringify({
+      sede: sel.sede, fecha: sel.fecha, hora: sel.hora, nombre, telefono: tel,
+      web: $("web").value, id: intento.split("#")[1]})})).json();
+  }catch(e){ r = {ok:false, error:"red"}; }
+  $("enviar").disabled = false; $("enviar").textContent = "Solicitar cita";
+  if(r.ok){
+    $("f").hidden = true; $("estado").hidden = false;
+    $("estado").replaceChildren(nodo("b", "Solicitud enviada."),
+      nodo("p", $("elegido").textContent), nodo("p", "Todavía no está confirmada. Recibirá la respuesta por WhatsApp."));
+    scrollTo(0,0);
+    return;
+  }
+  if(r.error === "tomada"){
+    delete sel.hora; await cargar();
+    $("estado").hidden = false; $("estado").textContent = "Esa hora acaba de ocuparse. Elija otra.";
+    return;
+  }
+  $("error").textContent = r.error === "limite"
+    ? "Ya hay solicitudes pendientes. Escriba por WhatsApp."
+    : "No se pudo enviar. Intente de nuevo o escriba por WhatsApp.";
+};
+cargar();
+</script>
+</body>
+</html>
